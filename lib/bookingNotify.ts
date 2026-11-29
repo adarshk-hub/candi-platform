@@ -344,3 +344,91 @@ export async function sendDueBookingReminders(): Promise<{ sent: number }> {
   }
   return { sent }
 }
+
+// For the Bookings tab: what each booking message did, per channel.
+//   sent / failed — from booking_notifications (latest attempt)
+//   sending       — on_booking set to Automatic, booked under 2 min ago, no record yet
+//   scheduled     — a 1h / 10m reminder set to Automatic that is still to come
+//   skipped       — reminder that won't go (call booked too close, call passed,
+//                   or the booking was cancelled / completed)
+//   not_sent      — on_booking set to "Ask before sending" and not sent
+// Channels set to Off are left out.
+export type MessageState = 'sent' | 'failed' | 'sending' | 'scheduled' | 'skipped' | 'not_sent'
+export interface BookingMessageStatus {
+  kind: NotifyKind
+  channel: NotifyChannel
+  state: MessageState
+  at: string | null // IST local "29 Nov, 7:44 pm" — when sent, or when it will send
+  error?: string | null
+}
+
+export async function bookingMessageStatus(clientId: string, eventId: string): Promise<BookingMessageStatus[]> {
+  if (!isLocalOcto(clientId)) return []
+  const config = await getBookingNotifyConfig(clientId)
+  const [ev] = await queryAsClient<any>(
+    clientId,
+    `SELECT e.status, e.event_type, l.email,
+            now() - e.created_at < interval '2 minutes' AS just_booked,
+            e.created_at <= ((e.event_date + e.event_time) AT TIME ZONE 'Asia/Kolkata') - interval '60 minutes' AS early_1h,
+            e.created_at <= ((e.event_date + e.event_time) AT TIME ZONE 'Asia/Kolkata') - interval '10 minutes' AS early_10m,
+            ((e.event_date + e.event_time) AT TIME ZONE 'Asia/Kolkata') - now() > interval '10 minutes' AS future_1h,
+            ((e.event_date + e.event_time) AT TIME ZONE 'Asia/Kolkata') - now() > interval '0 minutes' AS future_10m,
+            to_char(e.event_date + e.event_time - interval '60 minutes', 'FMDD Mon, FMHH12:MI am') AS due_1h,
+            to_char(e.event_date + e.event_time - interval '10 minutes', 'FMDD Mon, FMHH12:MI am') AS due_10m
+     FROM events e JOIN leads l ON l.id = e.lead_id
+     WHERE e.id = $1`,
+    [eventId]
+  )
+  if (!ev || ev.event_type !== 'call_booked') return []
+  const rows = await queryAsClient<any>(
+    clientId,
+    `SELECT DISTINCT ON (kind, channel) kind, channel, status, error,
+            to_char(created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', 'FMDD Mon, FMHH12:MI am') AS at
+     FROM booking_notifications WHERE event_id = $1
+     ORDER BY kind, channel, created_at DESC`,
+    [eventId]
+  ).catch(() => [] as any[])
+  const log = new Map(rows.map((r: any) => [`${r.kind}:${r.channel}`, r]))
+  const live = ['scheduled', 'confirmed'].includes(ev.status)
+
+  const out: BookingMessageStatus[] = []
+  for (const kind of NOTIFY_KINDS) {
+    for (const channel of NOTIFY_CHANNELS) {
+      const r = log.get(`${kind}:${channel}`)
+      const mode = config[kind]?.[channel]?.mode || 'off'
+      if (r) {
+        out.push({ kind, channel, state: r.status === 'sent' ? 'sent' : 'failed', at: r.at, error: r.error })
+        continue
+      }
+      if (mode === 'off') continue
+      if (kind === 'on_booking') {
+        out.push({
+          kind,
+          channel,
+          state: mode === 'auto' && ev.just_booked ? 'sending' : 'not_sent',
+          at: null,
+          error: channel === 'email' && !ev.email ? 'no email address' : null,
+        })
+        continue
+      }
+      const is1h = kind === 'before_1h'
+      const due = is1h ? ev.due_1h : ev.due_10m
+      const possible = live && (is1h ? ev.early_1h && ev.future_1h : ev.early_10m && ev.future_10m)
+      const noEmail = channel === 'email' && !ev.email
+      out.push({
+        kind,
+        channel,
+        state: possible && !noEmail ? 'scheduled' : 'skipped',
+        at: due,
+        error: noEmail
+          ? 'no email address'
+          : !live
+            ? `booking ${ev.status}`
+            : !possible
+              ? (is1h ? !ev.early_1h : !ev.early_10m) ? 'booked too close to the call' : 'time passed'
+              : null,
+      })
+    }
+  }
+  return out
+}
