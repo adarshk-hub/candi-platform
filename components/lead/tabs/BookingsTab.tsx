@@ -7,6 +7,7 @@ import { clsx } from 'clsx'
 import { canResolveBooking } from '@/lib/bookingWindow'
 import ClockTimePicker from '@/components/ui/ClockTimePicker'
 import BookingNotifyPrompt from '@/components/lead/BookingNotifyPrompt'
+import BookingMessages from '@/components/lead/BookingMessages'
 
 interface Booking {
   id: string
@@ -113,11 +114,16 @@ function BookingPanel({
   const [newTime, setNewTime] = useState('')
   // Booking just made — offers any "Ask before sending" confirmation (Local Octo).
   const [justBooked, setJustBooked] = useState<string | null>(null)
+  // Bumped on every reload so the message status under each call refreshes.
+  const [version, setVersion] = useState(0)
 
   const load = useCallback(() => {
     fetch(`/api/leads/${leadId}/${endpoint}`)
       .then((r) => (r.ok ? r.json() : []))
-      .then((rows) => setBookings(Array.isArray(rows) ? rows : []))
+      .then((rows) => {
+        setBookings(Array.isArray(rows) ? rows : [])
+        setVersion((v) => v + 1)
+      })
       .catch(() => {})
   }, [leadId, endpoint])
 
@@ -186,7 +192,10 @@ function BookingPanel({
 
   return (
     <div className="space-y-4">
-      {justBooked && <BookingNotifyPrompt leadId={leadId} eventId={justBooked} onDone={() => setJustBooked(null)} />}
+      {justBooked && <BookingNotifyPrompt leadId={leadId} eventId={justBooked} onDone={() => {
+            setJustBooked(null)
+            load()
+          }} />}
       <div className="rounded-card border border-border bg-card2 p-5">
         <p className="mb-4 font-semibold text-fg">Schedule a {noun}:</p>
         <div className="flex flex-wrap items-end gap-3">
@@ -332,6 +341,8 @@ function BookingPanel({
                 )}
               </>
             )}
+
+            {endpoint === 'calls' && <BookingMessages leadId={leadId} eventId={b.id} version={version} />}
           </div>
         )
       })}
