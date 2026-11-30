@@ -52,7 +52,7 @@ export const LEAD_COLUMNS: LeadColumnDef[] = [
     width: 240,
     hint: 'What is planned next, and when it is due',
   },
-  { key: 'remarks', label: 'Remarks', width: 260, hint: 'Latest remark logged on the lead' },
+  { key: 'remarks', label: 'Remarks', width: 260, hint: 'Latest entry from the Remarks tab' },
   { key: 'booking', label: 'Booking', width: 210, hint: 'Next call or visit booked (else the latest one)' },
 ]
 
