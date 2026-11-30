@@ -9,6 +9,15 @@ import { waitUntil } from '@vercel/functions'
 import { isLocalOcto } from '@/lib/localOcto'
 import { sendBookingNotifications, clearBookingReminders } from '@/lib/bookingNotify'
 import { syncBookingToGoogle } from '@/lib/googleCalendar'
+import { notifyBooking } from '@/lib/counsellorAlerts'
+
+// "2026-11-30", "16:00" -> "30 Nov 2026, 4:00 pm" for the counsellor alert.
+function whenLabel(date: string, time: string): string {
+  const [h, m] = String(time).split(':').map(Number)
+  const d = new Date(`${String(date).slice(0, 10)}T00:00:00Z`)
+  const day = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return `${day}, ${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+}
 
 // Scheduled calls, stored in the same `events` table as campus visits under
 // a different event_type.
@@ -73,6 +82,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (isLocalOcto(access.lead.client_id)) {
       // Local Octo: add it to the connected Google Calendar.
       waitUntil(syncBookingToGoogle(access.lead.client_id, rows[0].id))
+      // Local Octo: booking alert to the numbers in Settings > Counsellor Alerts.
+      waitUntil(
+        notifyBooking({
+          clientId: access.lead.client_id,
+          assignedCounsellorId: access.lead.assigned_counsellor_id || null,
+          leadName: access.lead.full_name,
+          kind: 'call',
+          when: whenLabel(eventDate, eventTime),
+        }).catch((err) => console.error('[calls] booking alert failed', err))
+      )
       waitUntil(
         sendBookingNotifications({
           clientId: access.lead.client_id,
@@ -121,6 +140,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       if (isLocalOcto(access.lead.client_id)) {
         await clearBookingReminders(access.lead.client_id, eventId)
         waitUntil(syncBookingToGoogle(access.lead.client_id, eventId))
+        waitUntil(
+          notifyBooking({
+            clientId: access.lead.client_id,
+            assignedCounsellorId: access.lead.assigned_counsellor_id || null,
+            leadName: access.lead.full_name,
+            kind: 'call',
+            when: `${whenLabel(eventDate, eventTime)} (rescheduled)`,
+          }).catch((err) => console.error('[calls] booking alert failed', err))
+        )
         waitUntil(
           sendBookingNotifications({
             clientId: access.lead.client_id,
