@@ -160,6 +160,21 @@ function renderCell(
       return <NextActionCell lead={l} />
     case 'messages':
       return <MessageMarks msg={l.msg} />
+    case 'remarks':
+      return l.last_remark ? (
+        <span title={l.last_remark} className="text-muted2">
+          {l.last_remark}
+          {l.last_remark_at && (
+            <span className="ml-1 text-xs text-muted">
+              · {new Date(l.last_remark_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+            </span>
+          )}
+        </span>
+      ) : (
+        <span className="text-muted">—</span>
+      )
+    case 'booking':
+      return <BookingCell lead={l} />
     case 'counsellor':
       return l.counsellor_name ? (
         <span
@@ -393,6 +408,32 @@ function StageCell({ lead, onChanged }: { lead: LeadRow; onChanged: () => void }
   )
 }
 
+const BOOKING_STATUS: Record<string, string> = {
+  scheduled: '',
+  confirmed: '',
+  completed: ' · done',
+  no_show: ' · no show',
+  cancelled: ' · cancelled',
+}
+
+function BookingCell({ lead }: { lead: LeadRow }) {
+  if (!lead.booking_date) return <span className="text-muted">—</span>
+  const upcoming = ['scheduled', 'confirmed'].includes(lead.booking_status || '')
+  const [h, m] = (lead.booking_time || '').split(':').map(Number)
+  const time =
+    lead.booking_time != null && !isNaN(h)
+      ? ` ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+      : ''
+  const date = new Date(`${lead.booking_date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+  return (
+    <span className={upcoming ? 'text-fg' : 'text-muted2'}>
+      {lead.booking_type === 'session_booked' ? 'Visit' : 'Call'} · {date}
+      {time}
+      {BOOKING_STATUS[lead.booking_status || ''] ?? ` · ${lead.booking_status}`}
+    </span>
+  )
+}
+
 function NextActionCell({ lead }: { lead: LeadRow }) {
   const action = (lead as any).next_action as string | null
   const dueAt = (lead as any).next_action_at as string | null
@@ -450,7 +491,8 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
   const [search, setSearch] = useState('')
   const [activeLead, setActiveLead] = useState<string | null>(null)
   // Clicking the Next Action cell opens the lead on its Next Action tab.
-  const [activeTab, setActiveTab] = useState<'info' | 'nextaction'>('info')
+  const [activeTab, setActiveTab] = useState<'info' | 'nextaction' | 'history' | 'bookings'>('info')
+  const [activeBookingSub, setActiveBookingSub] = useState<'call' | 'visit'>('call')
   const [loading, setLoading] = useState(false)
   const [addingLead, setAddingLead] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -872,8 +914,12 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
                   <tr
                     key={l.id}
                     onClick={(e) => {
-                      const onNextAction = !!(e.target as HTMLElement).closest('[data-col="next_action"]')
-                      setActiveTab(onNextAction ? 'nextaction' : 'info')
+                      // Next Action / Remarks / Booking cells open the lead on that tab.
+                      const col = (e.target as HTMLElement).closest('[data-col]')?.getAttribute('data-col')
+                      setActiveTab(
+                        col === 'next_action' ? 'nextaction' : col === 'remarks' ? 'history' : col === 'booking' ? 'bookings' : 'info'
+                      )
+                      setActiveBookingSub(l.booking_type === 'session_booked' ? 'visit' : 'call')
                       setActiveLead(l.id)
                     }}
                     className={clsx(
@@ -918,6 +964,7 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
               key={`${activeLead}:${activeTab}`}
               leadId={activeLead}
               initialTab={activeTab}
+              initialBookingSub={activeBookingSub}
               onClose={() => {
                 setActiveLead(null)
                 if (highlight) {
