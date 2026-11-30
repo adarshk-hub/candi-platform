@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { Plus, Pencil, X, User } from 'lucide-react'
 import { MODULE_PAGES, DEFAULT_COUNSELLOR_PAGES } from '@/lib/moduleAccess'
+import { isLocalOcto } from '@/lib/localOcto'
 
 interface Counsellor {
   id: string
@@ -104,9 +105,12 @@ export default function CounsellorsPanel({ clientId }: { clientId: string }) {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-fg">{c.full_name}</p>
                   <p className="truncate text-xs text-muted2">{c.email}</p>
-                  <p className="truncate text-xs text-muted2">
-                    {c.phone ? `WhatsApp alerts: ${c.phone}` : 'WhatsApp alerts: off'}
-                  </p>
+                  {/* Local Octo sends alerts to Settings > Counsellor Alerts instead. */}
+                  {!isLocalOcto(clientId) && (
+                    <p className="truncate text-xs text-muted2">
+                      {c.phone ? `WhatsApp alerts: ${c.phone}` : 'WhatsApp alerts: off'}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -242,6 +246,8 @@ function CounsellorForm({
             className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-fg outline-none focus:border-blue-500"
           />
         </div>
+        {/* Local Octo: alerts go to the numbers in Settings > Counsellor Alerts. */}
+        {!isLocalOcto(clientId) && (
         <div>
           <label className="mb-1 block text-xs text-muted">WhatsApp number (optional)</label>
           <input
@@ -252,6 +258,7 @@ function CounsellorForm({
             className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-fg outline-none focus:border-blue-500"
           />
         </div>
+        )}
         <div>
           <label className="mb-1 block text-xs text-muted">{existing ? 'New password (optional)' : 'Password'}</label>
           <input
@@ -280,8 +287,10 @@ function CounsellorForm({
           ))}
         </div>
         <p className="mt-1.5 text-xs text-muted2">
-          A WhatsApp number is optional — add one and that counsellor is alerted on WhatsApp for every new lead and
-        every call or visit booked. Settings is never available to a counsellor. Untick everything to fall back to the standard set
+          {isLocalOcto(clientId)
+            ? 'WhatsApp alerts are set in Settings > Counsellor Alerts. '
+            : 'A WhatsApp number is optional — add one and that counsellor is alerted on WhatsApp for every new lead and every call or visit booked. '}
+          Settings is never available to a counsellor. Untick everything to fall back to the standard set
           (Activity, Follow Up, Calendar, All Leads).
         </p>
       </div>
