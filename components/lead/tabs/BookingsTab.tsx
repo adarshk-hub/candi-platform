@@ -187,6 +187,8 @@ function BookingPanel({
     setRescheduling(null)
     setNewDate('')
     setNewTime('')
+    // Local Octo: offer any "Ask before sending" confirmation for the new time.
+    if (endpoint === 'calls') setJustBooked(id)
     load()
   }
 
