@@ -25,6 +25,7 @@ import {
   Shuffle,
   MessageSquare,
   CalendarClock,
+  CalendarDays,
 } from 'lucide-react'
 import LeadStagesPanel from './panels/LeadStagesPanel'
 import OptionListPanel from './panels/OptionListPanel'
@@ -40,6 +41,7 @@ import LeadAssignmentPanel from './panels/LeadAssignmentPanel'
 import SmsSettingsPanel from './panels/SmsSettingsPanel'
 import StageEmailPanel from './panels/StageEmailPanel'
 import BookingNotifyPanel from './panels/BookingNotifyPanel'
+import GoogleCalendarPanel from './panels/GoogleCalendarPanel'
 import { isLocalOcto } from '@/lib/localOcto'
 import { sectionsForRole, SettingsSection } from '@/lib/settingsSections'
 
@@ -64,6 +66,7 @@ const CATEGORIES = [
   { key: 'sms', label: 'SMS', icon: MessageSquare },
   { key: 'stage_email', label: 'Stage Emails', icon: Mail },
   { key: 'booking_notify', label: 'Booking Reminders', icon: CalendarClock },
+  { key: 'google_calendar', label: 'Google Calendar', icon: CalendarDays },
   { key: 'lead_range', label: 'Lead Date Range', icon: CalendarRange },
   { key: 'display', label: 'Display Preferences', icon: Rows3 },
   { key: 'activity', label: 'Activity', icon: History },
@@ -105,7 +108,7 @@ export default function CustomizeShell({
   const categories = CATEGORIES.filter(
     (c) =>
       allowed.includes(c.key as SettingsSection) &&
-      (!['sms', 'stage_email', 'booking_notify'].includes(c.key) || isLocalOcto(clientId))
+      (!['sms', 'stage_email', 'booking_notify', 'google_calendar'].includes(c.key) || isLocalOcto(clientId))
   )
 
   const requested = searchParams.get('panel') as CategoryKey | null
@@ -203,6 +206,7 @@ export default function CustomizeShell({
           {active === 'sms' && <SmsSettingsPanel clientId={clientId} />}
           {active === 'stage_email' && <StageEmailPanel clientId={clientId} />}
           {active === 'booking_notify' && <BookingNotifyPanel clientId={clientId} />}
+          {active === 'google_calendar' && <GoogleCalendarPanel clientId={clientId} />}
           {active === 'lead_range' && <LeadDateRangePanel clientId={clientId} />}
           {active === 'display' && <DisplayPrefsPanel clientId={clientId} />}
           {active === 'activity' && <SettingsActivityPanel clientId={clientId} />}
