@@ -450,9 +450,9 @@ function RemarksCell({ lead }: { lead: LeadRow }) {
         setEditing(true)
       }}
       title={value || 'Click to add a remark'}
-      className={clsx('block cursor-text truncate rounded px-1 py-0.5 hover:bg-card2', value ? 'text-fg' : 'text-muted')}
+      className="block min-h-[1.5rem] cursor-text truncate rounded px-1 py-0.5 text-fg hover:bg-card2"
     >
-      {saving ? 'Saving…' : value || '+ Add remark'}
+      {saving ? 'Saving…' : value || '\u00a0'}
     </span>
   )
 }
