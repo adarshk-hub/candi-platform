@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { leadNameLabels, isLocalOcto } from '@/lib/localOcto'
-import { X, ClipboardList, History, CalendarDays, MessageCircle, MessageSquare, Mail, MapPin, Phone, Snowflake } from 'lucide-react'
+import { X, ClipboardList, History, CalendarDays, MessageCircle, MessageSquare, Mail, MapPin, Phone, Snowflake, MessagesSquare } from 'lucide-react'
 import { clsx } from 'clsx'
 import { Lead, SOURCE_LABEL } from '@/lib/types'
 import { formatDateTime } from '@/lib/format'
@@ -21,6 +21,7 @@ import HistoryTab from './tabs/HistoryTab'
 import WhatsAppTab from './tabs/WhatsAppTab'
 import SmsTab from './tabs/SmsTab'
 import StageEmailTab from './tabs/StageEmailTab'
+import AiAgentToggle from './AiAgentToggle'
 import BookingsTab from './tabs/BookingsTab'
 import CallLogTab from './tabs/CallLogTab'
 import TagEditor from './TagEditor'
@@ -35,6 +36,22 @@ const TABS: { key: TabKey; label: string; icon: any }[] = [
   { key: 'sms', label: 'SMS', icon: MessageSquare },
   { key: 'email', label: 'Email', icon: Mail },
   { key: 'calls', label: 'Call Log', icon: Phone },
+  { key: 'bookings', label: 'Bookings', icon: MapPin },
+  { key: 'nextaction', label: 'Next Action', icon: CalendarDays },
+  { key: 'history', label: 'Remarks', icon: History },
+]
+
+// Local Octo: WhatsApp, SMS and Email sit under one Messaging tab (sub-tabs
+// inside it), and there's no Call Log tab.
+const MESSAGING: TabKey[] = ['whatsapp', 'sms', 'email']
+const MESSAGING_SUBTABS: { key: TabKey; label: string; icon: any }[] = [
+  { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+  { key: 'sms', label: 'SMS', icon: MessageSquare },
+  { key: 'email', label: 'Email', icon: Mail },
+]
+const LOCAL_OCTO_TABS: { key: TabKey; label: string; icon: any }[] = [
+  { key: 'info', label: 'Info', icon: ClipboardList },
+  { key: 'whatsapp', label: 'Messaging', icon: MessagesSquare },
   { key: 'bookings', label: 'Bookings', icon: MapPin },
   { key: 'nextaction', label: 'Next Action', icon: CalendarDays },
   { key: 'history', label: 'Remarks', icon: History },
@@ -235,23 +252,45 @@ export default function LeadSlideOver({
             <ScoreAndSla lead={lead} />
 
             <div className="flex border-b border-border bg-card2">
-              {TABS.filter((t) => (t.key !== 'sms' && t.key !== 'email') || isLocalOcto(lead.client_id)).map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => setTab(t.key)}
-                  className={clsx(
-                    'flex flex-1 items-center justify-center gap-2 border-b-2 py-4 text-sm font-medium',
-                    tab === t.key ? 'border-blue-500 text-fg' : 'border-transparent text-muted2 hover:text-fg'
-                  )}
-                >
-                  <t.icon size={16} />
-                  {t.label}
-                </button>
-              ))}
+              {(isLocalOcto(lead.client_id) ? LOCAL_OCTO_TABS : TABS.filter((t) => t.key !== 'sms' && t.key !== 'email')).map((t) => {
+                // Local Octo's Messaging tab covers WhatsApp, SMS and Email.
+                const active = t.key === 'whatsapp' && isLocalOcto(lead.client_id) ? MESSAGING.includes(tab) : tab === t.key
+                return (
+                  <button
+                    key={t.key}
+                    onClick={() => setTab(t.key)}
+                    className={clsx(
+                      'flex flex-1 items-center justify-center gap-2 border-b-2 py-4 text-sm font-medium',
+                      active ? 'border-blue-500 text-fg' : 'border-transparent text-muted2 hover:text-fg'
+                    )}
+                  >
+                    <t.icon size={16} />
+                    {t.label}
+                  </button>
+                )
+              })}
             </div>
 
             <div className="flex-1 p-6">
+              {isLocalOcto(lead.client_id) && MESSAGING.includes(tab) && (
+                <div className="mb-5 flex gap-1 border-b border-border">
+                  {MESSAGING_SUBTABS.map((t) => (
+                    <button
+                      key={t.key}
+                      onClick={() => setTab(t.key)}
+                      className={clsx(
+                        'flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium',
+                        tab === t.key ? 'border-blue-500 text-fg' : 'border-transparent text-muted2 hover:text-fg'
+                      )}
+                    >
+                      <t.icon size={15} />
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {tab === 'info' && <InfoTab lead={lead} onUpdated={load} />}
+              {tab === 'whatsapp' && isLocalOcto(lead.client_id) && <AiAgentToggle leadId={lead.id} />}
               {tab === 'whatsapp' && (
                <WhatsAppTab
                   leadId={lead.id}
@@ -263,7 +302,7 @@ export default function LeadSlideOver({
               )}
               {tab === 'sms' && isLocalOcto(lead.client_id) && <SmsTab leadId={lead.id} />}
               {tab === 'email' && isLocalOcto(lead.client_id) && <StageEmailTab leadId={lead.id} />}
-              {tab === 'calls' && <CallLogTab leadId={lead.id} />}
+              {tab === 'calls' && !isLocalOcto(lead.client_id) && <CallLogTab leadId={lead.id} />}
               {tab === 'bookings' && <BookingsTab leadId={lead.id} initialSub={initialBookingSub} />}
               {tab === 'nextaction' && <NextActionTab leadId={lead.id} onChanged={load} />}
               {tab === 'history' && <HistoryTab leadId={lead.id} />}
