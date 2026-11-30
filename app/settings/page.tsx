@@ -18,6 +18,7 @@ import {
   History,
   MessageSquare,
   CalendarClock,
+  CalendarDays,
 } from 'lucide-react'
 import { getServerSession } from '@/lib/serverAuth'
 import { query } from '@/lib/db'
@@ -46,6 +47,7 @@ const CUSTOMIZE_LINKS = [
   { panel: 'sms', label: 'SMS', icon: MessageSquare },
   { panel: 'stage_email', label: 'Stage Emails', icon: Mail },
   { panel: 'booking_notify', label: 'Booking Reminders', icon: CalendarClock },
+  { panel: 'google_calendar', label: 'Google Calendar', icon: CalendarDays },
   { panel: 'lead_range', label: 'Lead Date Range', icon: CalendarRange },
   { panel: 'display', label: 'Display Preferences', icon: Rows3 },
   { panel: 'activity', label: 'Activity', icon: History },
@@ -119,7 +121,7 @@ export default async function SettingsPage() {
           <Webhook size={16} />
           Agency Settings
         </span>
-        {CUSTOMIZE_LINKS.filter((c) => !['sms', 'stage_email', 'booking_notify'].includes(c.panel) || isLocalOcto(session.clientId)).map((c) => (
+        {CUSTOMIZE_LINKS.filter((c) => !['sms', 'stage_email', 'booking_notify', 'google_calendar'].includes(c.panel) || isLocalOcto(session.clientId)).map((c) => (
           <Link
             key={c.panel}
             href={`/settings/customize?panel=${c.panel}`}
