@@ -37,6 +37,7 @@ export type SettingsSection =
   | 'booking_notify'
   | 'ai_agent'
   | 'google_calendar'
+  | 'counsellor_alerts'
   | 'lead_range'
   | 'display'
   | 'activity'
@@ -78,6 +79,7 @@ export function sectionsForRole(role: string | null | undefined): SettingsSectio
     'booking_notify',
     'ai_agent',
     'google_calendar',
+    'counsellor_alerts',
     'lead_range',
     'display',
     'activity',
