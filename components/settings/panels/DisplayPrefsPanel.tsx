@@ -6,6 +6,7 @@ import { clsx } from 'clsx'
 import { useRouter } from 'next/navigation'
 import { Check } from 'lucide-react'
 import { LEAD_COLUMNS, LeadColumnKey, resolveLeadColumns } from '@/lib/leadTableColumns'
+import { isLocalOcto } from '@/lib/localOcto'
 
 export default function DisplayPrefsPanel({ clientId }: { clientId: string }) {
   const router = useRouter()
@@ -104,7 +105,7 @@ export default function DisplayPrefsPanel({ clientId }: { clientId: string }) {
         </p>
 
         <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-          {LEAD_COLUMNS.map((col) => {
+          {LEAD_COLUMNS.filter((col) => col.key !== 'remarks' || isLocalOcto(clientId)).map((col) => {
             const checked = columns.includes(col.key)
             return (
               <label
