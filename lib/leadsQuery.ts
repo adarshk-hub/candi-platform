@@ -191,8 +191,12 @@ export async function fetchLeadsPage(session: SessionUser, params: LeadsPagePara
             l.next_action, l.next_action_at, l.next_action_done_at,
             u.full_name AS counsellor_name,
             c.display_name AS campaign_display_name,
-            -- Remarks column: the latest remark from the Remarks tab.
-            rm.description AS last_remark, rm.created_at AS last_remark_at,
+            -- Remarks column: the latest entry in the Remarks tab (any kind —
+            -- logged updates, stage changes, messages sent, bookings).
+            CASE WHEN rm.title IS NOT NULL AND rm.description IS NOT NULL AND rm.description <> ''
+                 THEN rm.title || ': ' || rm.description
+                 ELSE coalesce(rm.description, rm.title) END AS last_remark,
+            rm.created_at AS last_remark_at,
             -- Booking column: the next upcoming call/visit, else the latest one.
             bk.event_type AS booking_type, to_char(bk.event_date, 'YYYY-MM-DD') AS booking_date,
             to_char(bk.event_time, 'HH24:MI') AS booking_time, bk.status AS booking_status
@@ -200,8 +204,8 @@ export async function fetchLeadsPage(session: SessionUser, params: LeadsPagePara
      LEFT JOIN users u ON u.id = l.assigned_counsellor_id
      LEFT JOIN campaigns c ON c.id = l.campaign_id
      LEFT JOIN LATERAL (
-       SELECT a.description, a.created_at FROM activity_log a
-       WHERE a.lead_id = l.id AND a.activity_type = 'manual'
+       SELECT a.title, a.description, a.created_at FROM activity_log a
+       WHERE a.lead_id = l.id
        ORDER BY a.created_at DESC LIMIT 1
      ) rm ON true
      LEFT JOIN LATERAL (
