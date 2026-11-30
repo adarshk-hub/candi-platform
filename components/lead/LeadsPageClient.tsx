@@ -449,6 +449,8 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
   const [pageSize, setPageSize] = useState(initial.pageSize)
   const [search, setSearch] = useState('')
   const [activeLead, setActiveLead] = useState<string | null>(null)
+  // Clicking the Next Action cell opens the lead on its Next Action tab.
+  const [activeTab, setActiveTab] = useState<'info' | 'nextaction'>('info')
   const [loading, setLoading] = useState(false)
   const [addingLead, setAddingLead] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -553,7 +555,10 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
   // down a long list — closing the panel leaves it visibly marked rather
   // than dropping the user into an undifferentiated table.
   useEffect(() => {
-    if (highlight) setActiveLead(highlight)
+    if (highlight) {
+      setActiveTab('info')
+      setActiveLead(highlight)
+    }
   }, [highlight])
 
   // Reset to page 1 whenever the filter set changes, so a narrower filter
@@ -866,7 +871,11 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
                 {leads.map((l) => (
                   <tr
                     key={l.id}
-                    onClick={() => setActiveLead(l.id)}
+                    onClick={(e) => {
+                      const onNextAction = !!(e.target as HTMLElement).closest('[data-col="next_action"]')
+                      setActiveTab(onNextAction ? 'nextaction' : 'info')
+                      setActiveLead(l.id)
+                    }}
                     className={clsx(
                       'cursor-pointer border-b border-border last:border-0 hover:bg-card2',
                       selected.has(l.id) && 'bg-blue-500/5',
@@ -884,6 +893,7 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
                     {columns.map((key) => (
                       <td
                         key={key}
+                        data-col={key}
                         style={{ width: widths[key] }}
                         className={clsx(TD, key === 'counsellor' && 'overflow-visible')}
                       >
@@ -905,7 +915,9 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
 
           {activeLead && (
             <LeadSlideOver
+              key={`${activeLead}:${activeTab}`}
               leadId={activeLead}
+              initialTab={activeTab}
               onClose={() => {
                 setActiveLead(null)
                 if (highlight) {
