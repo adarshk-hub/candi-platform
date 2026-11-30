@@ -26,8 +26,7 @@ export interface LeadRow {
   email: string | null
   campaign_display_name: string | null
   // Remarks / Booking columns.
-  last_remark?: string | null
-  last_remark_at?: string | null
+  remarks?: string | null
   booking_type?: string | null
   booking_date?: string | null
   booking_time?: string | null
@@ -191,23 +190,16 @@ export async function fetchLeadsPage(session: SessionUser, params: LeadsPagePara
             l.next_action, l.next_action_at, l.next_action_done_at,
             u.full_name AS counsellor_name,
             c.display_name AS campaign_display_name,
-            -- Remarks column: the latest entry in the Remarks tab (any kind —
-            -- logged updates, stage changes, messages sent, bookings).
-            CASE WHEN rm.title IS NOT NULL AND rm.description IS NOT NULL AND rm.description <> ''
-                 THEN rm.title || ': ' || rm.description
-                 ELSE coalesce(rm.description, rm.title) END AS last_remark,
-            rm.created_at AS last_remark_at,
+            -- Remarks column (Local Octo): the lead's own remark, typed in the
+            -- table. Read through to_jsonb so schools whose leads table has no
+            -- remarks column just get null instead of an error.
+            to_jsonb(l)->>'remarks' AS remarks,
             -- Booking column: the next upcoming call/visit, else the latest one.
             bk.event_type AS booking_type, to_char(bk.event_date, 'YYYY-MM-DD') AS booking_date,
             to_char(bk.event_time, 'HH24:MI') AS booking_time, bk.status AS booking_status
      FROM leads l
      LEFT JOIN users u ON u.id = l.assigned_counsellor_id
      LEFT JOIN campaigns c ON c.id = l.campaign_id
-     LEFT JOIN LATERAL (
-       SELECT a.title, a.description, a.created_at FROM activity_log a
-       WHERE a.lead_id = l.id
-       ORDER BY a.created_at DESC LIMIT 1
-     ) rm ON true
      LEFT JOIN LATERAL (
        SELECT e.event_type, e.event_date, e.event_time, e.status FROM events e
        WHERE e.lead_id = l.id AND e.event_type IN ('call_booked', 'session_booked')
