@@ -194,7 +194,9 @@ export async function fetchLeadsPage(session: SessionUser, params: LeadsPagePara
             -- table. Read through to_jsonb so schools whose leads table has no
             -- remarks column just get null instead of an error.
             to_jsonb(l)->>'remarks' AS remarks,
-            -- Booking column: the next upcoming call/visit, else the latest one.
+            -- Booking column: the next upcoming call/visit, else the latest one
+            -- (cancelled ones left out; a reschedule moves the same booking, so
+            -- the new date/time shows).
             bk.event_type AS booking_type, to_char(bk.event_date, 'YYYY-MM-DD') AS booking_date,
             to_char(bk.event_time, 'HH24:MI') AS booking_time, bk.status AS booking_status
      FROM leads l
@@ -203,6 +205,8 @@ export async function fetchLeadsPage(session: SessionUser, params: LeadsPagePara
      LEFT JOIN LATERAL (
        SELECT e.event_type, e.event_date, e.event_time, e.status FROM events e
        WHERE e.lead_id = l.id AND e.event_type IN ('call_booked', 'session_booked')
+         -- Cancelled bookings drop out of the column.
+         AND COALESCE(e.status, '') <> 'cancelled'
        ORDER BY (e.status IN ('scheduled', 'confirmed') AND e.event_date >= CURRENT_DATE) DESC,
                 CASE WHEN e.status IN ('scheduled', 'confirmed') AND e.event_date >= CURRENT_DATE
                      THEN e.event_date + coalesce(e.event_time, '00:00') END ASC,
