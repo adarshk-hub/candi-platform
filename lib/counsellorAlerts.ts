@@ -1,5 +1,6 @@
 // path: lib/counsellorAlerts.ts
-import { query, queryAsClient } from '@/lib/db'
+import { query, queryAsClient, runAsClient } from '@/lib/db'
+import { isLocalOcto } from '@/lib/localOcto'
 
 // Alerts fire from webhooks and cron (a Meta lead form, the intake queue),
 // where there is no logged-in session for query() to resolve a database
@@ -232,17 +233,94 @@ async function deliver(clientId: string, to: string, templateName: string, value
   }
 }
 
+// --- Local Octo: fixed alert numbers ------------------------------------
+// Settings > Counsellor Alerts: up to two numbers that get every new-lead and
+// booking alert, each alert with its own approved template and on/off.
+// Stored in clients.counsellor_alert_config:
+//   { numbers: string[], new_lead: { enabled, template }, booking: { enabled, template } }
+export type AlertKind = 'new_lead' | 'booking'
+export interface LocalOctoAlertConfig {
+  numbers: string[]
+  new_lead: { enabled: boolean; template: string }
+  booking: { enabled: boolean; template: string }
+}
+export const DEFAULT_LO_ALERTS: LocalOctoAlertConfig = {
+  numbers: [],
+  new_lead: { enabled: true, template: 'lo_counsellor_new_lead' },
+  booking: { enabled: false, template: '' },
+}
+
+export async function getLocalOctoAlertConfig(clientId: string): Promise<LocalOctoAlertConfig> {
+  try {
+    const [row] = await db(clientId)<{ counsellor_alert_config: Partial<LocalOctoAlertConfig> | null }>(
+      'SELECT counsellor_alert_config FROM clients WHERE id = $1',
+      [clientId]
+    )
+    const c = row?.counsellor_alert_config || {}
+    return {
+      numbers: Array.isArray(c.numbers) ? c.numbers : [],
+      new_lead: { ...DEFAULT_LO_ALERTS.new_lead, ...(c.new_lead || {}) },
+      booking: { ...DEFAULT_LO_ALERTS.booking, ...(c.booking || {}) },
+    }
+  } catch {
+    return DEFAULT_LO_ALERTS // column not added yet
+  }
+}
+
+// Sends one exact approved template; returns why it didn't go, if it didn't.
+async function deliverTemplate(clientId: string, to: string, templateName: string, values: string[]): Promise<string | null> {
+  const number = normalizePhone(to)
+  if (!number) return 'no number'
+  const [tpl] = await db(clientId)<{ name: string; language: string }>(
+    `SELECT name, language FROM wa_templates WHERE client_id = $1 AND status = 'approved' AND name = $2 LIMIT 1`,
+    [clientId, templateName]
+  )
+  if (!tpl) return `template "${templateName}" is not approved`
+  const res = await sendTemplateMessage({
+    clientId,
+    to: number,
+    templateName: tpl.name,
+    languageCode: tpl.language || 'en',
+    components: [{ type: 'body', parameters: values.map((v) => ({ type: 'text', text: v || '-' })) }],
+  })
+  return res.ok ? null : res.error || 'failed'
+}
+
+async function notifyLocalOcto(clientId: string, kind: AlertKind, values: string[]): Promise<boolean> {
+  const cfg = await getLocalOctoAlertConfig(clientId)
+  const alert = cfg[kind]
+  if (!alert.enabled || !alert.template) return false
+  const numbers = Array.from(new Set(cfg.numbers.map(normalizePhone).filter(Boolean)))
+  for (const n of numbers) {
+    const err = await deliverTemplate(clientId, n, alert.template, values).catch((e: any) => e?.message || 'failed')
+    if (err) console.error(`[counsellorAlerts] Local Octo ${kind} alert to ${n} not sent:`, err)
+  }
+  return true
+}
+
 async function notify(
   clientId: string,
   assignedCounsellorId: string | null,
   templateName: string,
   values: string[],
-  text: string
+  text: string,
+  kind?: AlertKind
 ) {
-  const people = await recipientsFor(clientId, assignedCounsellorId)
-  for (const person of people) {
-    await deliver(clientId, person.phone, templateName, values, text)
-  }
+  // runAsClient: alerts fire from webhooks / cron with no login session, and
+  // the WhatsApp send looks up the institute's credentials through it.
+  await runAsClient(clientId, async () => {
+    // Local Octo: alerts go to the numbers in Settings > Counsellor Alerts,
+    // with the template chosen there.
+    // (Nothing else is sent for Local Octo, even when that alert is off.)
+    if (kind && isLocalOcto(clientId)) {
+      await notifyLocalOcto(clientId, kind, values)
+      return
+    }
+    const people = await recipientsFor(clientId, assignedCounsellorId)
+    for (const person of people) {
+      await deliver(clientId, person.phone, templateName, values, text)
+    }
+  })
 }
 
 // Fired for every new lead, whatever the source — the web form, a Meta or
@@ -262,7 +340,8 @@ export async function notifyNewLead(params: {
     params.assignedCounsellorId || null,
     NEW_LEAD_TEMPLATE,
     [name, phone, source],
-    `New enquiry received. Parent: ${name}. Phone: ${phone}. Source: ${source}. Open Candi Connect to follow up.`
+    `New enquiry received. Parent: ${name}. Phone: ${phone}. Source: ${source}. Open Candi Connect to follow up.`,
+    'new_lead'
   )
 }
 
@@ -282,7 +361,8 @@ export async function notifyBooking(params: {
     params.assignedCounsellorId || null,
     BOOKING_TEMPLATE,
     [kind, name, when],
-    `A ${kind} has been booked with ${name} for ${when}. Open Candi Connect for the details.`
+    `A ${kind} has been booked with ${name} for ${when}. Open Candi Connect for the details.`,
+    'booking'
   )
 }
 
