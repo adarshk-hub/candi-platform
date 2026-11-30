@@ -35,6 +35,8 @@ export type SettingsSection =
   | 'sms'
   | 'stage_email'
   | 'booking_notify'
+  | 'ai_agent'
+  | 'google_calendar'
   | 'lead_range'
   | 'display'
   | 'activity'
@@ -74,6 +76,8 @@ export function sectionsForRole(role: string | null | undefined): SettingsSectio
     'sms',
     'stage_email',
     'booking_notify',
+    'ai_agent',
+    'google_calendar',
     'lead_range',
     'display',
     'activity',
