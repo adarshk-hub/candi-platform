@@ -8,6 +8,7 @@ import { AUTO_CANCEL_PAST_SQL } from '@/lib/bookingWindow'
 import { waitUntil } from '@vercel/functions'
 import { isLocalOcto } from '@/lib/localOcto'
 import { sendBookingNotifications, clearBookingReminders } from '@/lib/bookingNotify'
+import { syncBookingToGoogle } from '@/lib/googleCalendar'
 
 // Scheduled calls, stored in the same `events` table as campus visits under
 // a different event_type.
@@ -70,6 +71,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // to Automatic in Settings > Booking Reminders. ("Ask before sending"
     // ones are offered by the Bookings tab right after this returns.)
     if (isLocalOcto(access.lead.client_id)) {
+      // Local Octo: add it to the connected Google Calendar.
+      waitUntil(syncBookingToGoogle(access.lead.client_id, rows[0].id))
       waitUntil(
         sendBookingNotifications({
           clientId: access.lead.client_id,
@@ -117,6 +120,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       // time the same way a new booking is confirmed.
       if (isLocalOcto(access.lead.client_id)) {
         await clearBookingReminders(access.lead.client_id, eventId)
+        waitUntil(syncBookingToGoogle(access.lead.client_id, eventId))
         waitUntil(
           sendBookingNotifications({
             clientId: access.lead.client_id,
@@ -140,6 +144,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       [status, eventId, params.id]
     )
     if (!rows[0]) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+    // Local Octo: grey it (done / no-show) or remove it (cancelled) in Google Calendar.
+    if (isLocalOcto(access.lead.client_id)) waitUntil(syncBookingToGoogle(access.lead.client_id, eventId))
 
     // A call marked completed also counts as a call made — otherwise a
     // counsellor who books and completes calls all week still shows as
