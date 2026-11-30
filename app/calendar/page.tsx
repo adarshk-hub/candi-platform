@@ -38,7 +38,10 @@ function monthMatrix(year: number, month: number) {
   const startOffset = first.getDay()
   const start = new Date(year, month, 1 - startOffset)
   const days: Date[] = []
-  for (let i = 0; i < 42; i++) {
+  // Only as many weeks as the month needs (4–6), not a fixed 6.
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const cells = Math.ceil((startOffset + daysInMonth) / 7) * 7
+  for (let i = 0; i < cells; i++) {
     days.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i))
   }
   return days
@@ -368,6 +371,9 @@ export default function CalendarViewPage() {
             const inMonth = d.getMonth() === cursor.getMonth()
             const isToday = key === todayKey
             const dayEvents = eventsByDate[key] || []
+            // Days from the previous / next month are left blank — they show
+            // in their own month.
+            if (!inMonth) return <div key={key} className="min-h-[110px] border-b border-r border-border bg-card/40" />
             return (
               <div
                 key={key}
