@@ -18,6 +18,15 @@ interface EventRow {
   counsellor_name: string | null
 }
 
+// Local Octo: the connected Google Calendar's own events (read only).
+interface GoogleRow {
+  id: string
+  summary: string
+  date: string
+  time: string | null
+  link: string | null
+}
+
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const EVENT_TYPES = [
   { key: 'call_booked', label: 'Call Booked' },
@@ -56,6 +65,7 @@ export default function CalendarViewPage() {
   const [selectedDay, setSelectedDay] = useState(new Date(today.getFullYear(), today.getMonth(), today.getDate()))
   const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
   const [events, setEvents] = useState<EventRow[]>([])
+  const [googleEvents, setGoogleEvents] = useState<GoogleRow[]>([])
   const [selectedTypes, setSelectedTypes] = useState<string[]>(['call_booked', 'session_booked'])
   const [counsellors, setCounsellors] = useState<{ id: string; full_name: string }[]>([])
   const [counsellorId, setCounsellorId] = useState('')
@@ -81,7 +91,18 @@ export default function CalendarViewPage() {
     fetch(`/api/events?${params.toString()}`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => setEvents(Array.isArray(data) ? data : []))
+    // Empty unless this is Local Octo with Google Calendar connected.
+    fetch(`/api/google-calendar/events?month=${month}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => setGoogleEvents(Array.isArray(data) ? data : []))
+      .catch(() => setGoogleEvents([]))
   }, [cursor, selectedTypes, counsellorId, reloadKey])
+
+  const googleByDate = useMemo(() => {
+    const map: Record<string, GoogleRow[]> = {}
+    for (const g of googleEvents) (map[g.date] ||= []).push(g)
+    return map
+  }, [googleEvents])
 
   const days = useMemo(() => monthMatrix(cursor.getFullYear(), cursor.getMonth()), [cursor])
 
@@ -268,7 +289,25 @@ export default function CalendarViewPage() {
 
       {viewMode === 'day' ? (
         <div className="overflow-hidden rounded-card border border-border bg-card">
-          {daysVisits.length === 0 ? (
+          {(googleByDate[selectedDayKey] || []).length > 0 && (
+            <ul className="divide-y divide-border border-b border-border">
+              {(googleByDate[selectedDayKey] || []).map((g) => (
+                <li key={g.id}>
+                  <a
+                    href={g.link || undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-card2"
+                  >
+                    <span className="w-16 text-sm font-semibold text-muted2">{g.time || 'All day'}</span>
+                    <span className="rounded-md bg-zinc-500/20 px-2 py-0.5 text-[11px] font-medium text-muted2">Google</span>
+                    <span className="text-sm text-muted2">{g.summary}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {daysVisits.length === 0 && !(googleByDate[selectedDayKey] || []).length ? (
             <p className="px-4 py-10 text-center text-muted">Nothing scheduled for this day.</p>
           ) : (
             <ul className="divide-y divide-border">
@@ -342,6 +381,18 @@ export default function CalendarViewPage() {
                   {d.getDate()}
                 </p>
                 <div className="space-y-1">
+                  {(googleByDate[key] || []).map((g) => (
+                    <a
+                      key={g.id}
+                      href={g.link || undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Google Calendar: ${g.summary}`}
+                      className="block w-full truncate rounded bg-zinc-500/15 px-1.5 py-0.5 text-left text-xs text-muted2"
+                    >
+                      {g.time || 'All day'} {g.summary}
+                    </a>
+                  ))}
                   {dayEvents.map((e) => (
                     <button
                       key={e.id}
