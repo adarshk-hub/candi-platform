@@ -16,7 +16,7 @@
 // per booking and channel. The 1h / 10m reminders are sent by
 // /api/cron/booking-reminders, which an external scheduler calls every few
 // minutes.
-import { queryAsClient } from './db'
+import { queryAsClient, runAsClient } from './db'
 import { isLocalOcto, LOCAL_OCTO_CLIENT_ID } from './localOcto'
 import { sendTemplateMessage } from './metaWhatsapp'
 import { sendEmail } from './email'
@@ -262,14 +262,22 @@ async function sendOne(
 //   trigger 'auto'   — only channels set to Automatic
 //   trigger 'manual' — the channels picked in the "Ask before sending" prompt
 // Never throws.
-export async function sendBookingNotifications(params: {
+type SendParams = {
   clientId: string
   eventId: string
   kind: NotifyKind
   trigger: 'auto' | 'manual'
   channels?: NotifyChannel[]
   sentBy?: string | null
-}): Promise<Record<string, { ok: boolean; error?: string }>> {
+}
+// runAsClient: the 1h / 10m reminders run from the cron, which has no login
+// session — without it the WhatsApp send's own database lookups fail with
+// "query() requires a session scoped to one client".
+export function sendBookingNotifications(params: SendParams): Promise<Record<string, { ok: boolean; error?: string }>> {
+  return runAsClient(params.clientId, () => sendBookingNotificationsInner(params))
+}
+
+async function sendBookingNotificationsInner(params: SendParams): Promise<Record<string, { ok: boolean; error?: string }>> {
   const { clientId, eventId, kind, trigger, sentBy } = params
   const out: Record<string, { ok: boolean; error?: string }> = {}
   try {
