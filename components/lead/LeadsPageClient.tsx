@@ -161,18 +161,7 @@ function renderCell(
     case 'messages':
       return <MessageMarks msg={l.msg} />
     case 'remarks':
-      return l.last_remark ? (
-        <span title={l.last_remark} className="text-muted2">
-          {l.last_remark}
-          {l.last_remark_at && (
-            <span className="ml-1 text-xs text-muted">
-              · {new Date(l.last_remark_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className="text-muted">—</span>
-      )
+      return <RemarksCell lead={l} />
     case 'booking':
       return <BookingCell lead={l} />
     case 'counsellor':
@@ -408,6 +397,66 @@ function StageCell({ lead, onChanged }: { lead: LeadRow; onChanged: () => void }
   )
 }
 
+// Click to type a remark; Enter or clicking away saves, Esc cancels.
+function RemarksCell({ lead }: { lead: LeadRow }) {
+  const [value, setValue] = useState(lead.remarks || '')
+  const [draft, setDraft] = useState(value)
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setValue(lead.remarks || '')
+  }, [lead.remarks])
+
+  async function save() {
+    setEditing(false)
+    if (draft.trim() === value) return
+    setSaving(true)
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/remarks`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ remarks: draft }),
+      })
+      const b = await res.json().catch(() => ({}))
+      if (res.ok) setValue(b.remarks || '')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') save()
+          if (e.key === 'Escape') setEditing(false)
+        }}
+        placeholder="Type a remark…"
+        className="w-full rounded border border-blue-500 bg-card px-2 py-1 text-sm text-fg outline-none"
+      />
+    )
+  }
+  return (
+    <span
+      onClick={(e) => {
+        e.stopPropagation()
+        setDraft(value)
+        setEditing(true)
+      }}
+      title={value || 'Click to add a remark'}
+      className={clsx('block cursor-text truncate rounded px-1 py-0.5 hover:bg-card2', value ? 'text-fg' : 'text-muted')}
+    >
+      {saving ? 'Saving…' : value || '+ Add remark'}
+    </span>
+  )
+}
+
 const BOOKING_STATUS: Record<string, string> = {
   scheduled: '',
   confirmed: '',
@@ -546,7 +595,8 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
         out.splice(i >= 0 ? i + 1 : out.length, 0, 'messages')
         return out
       })()
-    : visibleColumns
+    : // Remarks is Local Octo only.
+      visibleColumns.filter((c) => c !== 'remarks')
 
   function buildQueryParams() {
     const params = new URLSearchParams()
@@ -917,7 +967,7 @@ export default function LeadsPageClient({ initial, clientId = null }: { initial:
                       // Next Action / Remarks / Booking cells open the lead on that tab.
                       const col = (e.target as HTMLElement).closest('[data-col]')?.getAttribute('data-col')
                       setActiveTab(
-                        col === 'next_action' ? 'nextaction' : col === 'remarks' ? 'history' : col === 'booking' ? 'bookings' : 'info'
+                        col === 'next_action' ? 'nextaction' : col === 'booking' ? 'bookings' : 'info'
                       )
                       setActiveBookingSub(l.booking_type === 'session_booked' ? 'visit' : 'call')
                       setActiveLead(l.id)
