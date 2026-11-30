@@ -57,6 +57,15 @@ function monthMatrix(year: number, month: number) {
 //
 // event_date comes back as a plain date string, so it is compared as text
 // and never parsed into a Date at all.
+// "13:00" -> "1pm", "10:30" -> "10:30am" (like Google Calendar).
+function time12(t: string | null | undefined): string {
+  if (!t) return ''
+  const [h, m] = t.split(':').map(Number)
+  if (isNaN(h)) return ''
+  const hh = ((h + 11) % 12) + 1
+  return `${hh}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`
+}
+
 function localKey(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -357,10 +366,10 @@ export default function CalendarViewPage() {
           )}
         </div>
       ) : (
-      <div className="overflow-hidden rounded-card border border-border">
-        <div className="grid grid-cols-7 bg-card2">
+      <div className="overflow-hidden rounded-card border border-border bg-card">
+        <div className="grid grid-cols-7 border-b border-border">
           {WEEKDAYS.map((d) => (
-            <div key={d} className="px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide text-muted">
+            <div key={d} className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted2">
               {d}
             </div>
           ))}
@@ -371,62 +380,98 @@ export default function CalendarViewPage() {
             const inMonth = d.getMonth() === cursor.getMonth()
             const isToday = key === todayKey
             const dayEvents = eventsByDate[key] || []
+            const google = googleByDate[key] || []
             // Days from the previous / next month are left blank — they show
             // in their own month.
-            if (!inMonth) return <div key={key} className="min-h-[110px] border-b border-r border-border bg-card/40" />
+            if (!inMonth) return <div key={key} className="min-h-[120px] border-b border-r border-border bg-card2/40" />
+            // All-day Google events first (solid bars), then everything with a
+            // time in time order — CRM bookings and Google events together.
+            const allDay = google.filter((g) => !g.time)
+            const timed = [
+              ...google.filter((g) => g.time).map((g) => ({ kind: 'google' as const, time: g.time || '', g })),
+              ...dayEvents.map((e) => ({ kind: 'crm' as const, time: e.event_time?.slice(0, 5) || '', e })),
+            ].sort((a, b) => a.time.localeCompare(b.time))
             return (
-              <div
-                key={key}
-                className={clsx(
-                  'min-h-[110px] border-b border-r border-border p-2',
-                  !inMonth && 'bg-card/40',
-                  isToday && 'ring-1 ring-inset ring-blue-500'
-                )}
-              >
-                <p className={clsx('mb-1 text-sm', inMonth ? 'text-fg' : 'text-muted', isToday && 'font-bold text-blue-400')}>
-                  {d.getDate()}
-                </p>
-                <div className="space-y-1">
-                  {(googleByDate[key] || []).map((g) => (
+              <div key={key} className="min-h-[120px] border-b border-r border-border px-1.5 pb-2 pt-1.5">
+                <div className="mb-1 flex justify-center">
+                  <span
+                    className={clsx(
+                      'flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-semibold',
+                      isToday ? 'bg-blue-600 text-white' : 'text-fg'
+                    )}
+                  >
+                    {d.getDate()}
+                  </span>
+                </div>
+                <div className="space-y-0.5">
+                  {allDay.map((g) => (
                     <a
                       key={g.id}
                       href={g.link || undefined}
                       target="_blank"
                       rel="noreferrer"
                       title={`Google Calendar: ${g.summary}`}
-                      className="block w-full truncate rounded bg-zinc-500/15 px-1.5 py-0.5 text-left text-xs text-muted2"
+                      className="block w-full truncate rounded bg-emerald-700 px-2 py-0.5 text-left text-xs font-semibold text-white hover:bg-emerald-600"
                     >
-                      {g.time || 'All day'} {g.summary}
+                      {g.summary}
                     </a>
                   ))}
-                  {dayEvents.map((e) => (
-                    <button
-                      key={e.id}
-                      onClick={() => {
-                        setActiveSub(e.event_type === 'call_booked' ? 'call' : 'visit')
-                        setActiveLead(e.lead_id)
-                      }}
-                      title={e.status === 'completed' ? 'Completed' : e.status === 'no_show' ? 'No-show' : undefined}
-                      className={clsx(
-                        'block w-full truncate rounded px-1.5 py-0.5 text-left text-xs',
-                        // Done bookings stay on the calendar but greyed out,
-                        // ✓ for completed and ✕ for no-show, so past days
-                        // still show what happened without looking upcoming.
-                        e.status === 'completed' || e.status === 'no_show'
-                          ? 'bg-card2 text-muted line-through decoration-1'
-                          : // Call green, visit blue — matching the green Book
-                            // Call button and the blue Book Visit button on the
-                            // lead, so the colour means the same thing in both
-                            // places.
-                            e.event_type === 'call_booked'
-                            ? 'bg-green-500/20 text-green-300'
-                            : 'bg-blue-500/20 text-blue-300'
-                      )}
-                    >
-                      {e.status === 'completed' ? '✓ ' : e.status === 'no_show' ? '✕ ' : ''}
-                      {e.event_time?.slice(0, 5) || ''} {e.full_name}
-                    </button>
-                  ))}
+                  {timed.map((item) => {
+                    if (item.kind === 'google') {
+                      const g = item.g
+                      return (
+                        <a
+                          key={g.id}
+                          href={g.link || undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={`Google Calendar: ${g.summary}`}
+                          className="flex w-full items-center gap-1.5 truncate rounded px-1 py-0.5 text-left text-xs text-fg hover:bg-card2"
+                        >
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" />
+                          <span className="shrink-0 text-muted2">{time12(g.time)}</span>
+                          <span className="truncate font-semibold">{g.summary}</span>
+                        </a>
+                      )
+                    }
+                    const e = item.e
+                    const done = e.status === 'completed' || e.status === 'no_show'
+                    const call = e.event_type === 'call_booked'
+                    return (
+                      <button
+                        key={e.id}
+                        onClick={() => {
+                          setActiveSub(call ? 'call' : 'visit')
+                          setActiveLead(e.lead_id)
+                        }}
+                        title={e.status === 'completed' ? 'Completed' : e.status === 'no_show' ? 'No-show' : undefined}
+                        className={clsx(
+                          'flex w-full items-center gap-1.5 truncate rounded px-1 py-0.5 text-left text-xs hover:bg-card2',
+                          // Done bookings stay on the calendar but struck
+                          // through, ✓ completed / ✕ no-show.
+                          done ? 'text-muted line-through decoration-1' : 'text-fg'
+                        )}
+                      >
+                        {/* Call green, visit blue — same as the Book Call /
+                            Book Visit buttons on the lead. Hollow once done. */}
+                        <span
+                          className={clsx(
+                            'h-2 w-2 shrink-0 rounded-full',
+                            done
+                              ? 'border border-zinc-400'
+                              : call
+                                ? 'bg-green-500'
+                                : 'bg-blue-500'
+                          )}
+                        />
+                        <span className={clsx('shrink-0', done ? '' : 'text-muted2')}>
+                          {e.status === 'completed' ? '✓ ' : e.status === 'no_show' ? '✕ ' : ''}
+                          {time12(item.time)}
+                        </span>
+                        <span className={clsx('truncate', !done && 'font-semibold')}>{e.full_name}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             )
