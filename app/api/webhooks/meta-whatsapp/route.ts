@@ -36,6 +36,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
+  // Local Octo sends from the same WhatsApp number, and Meta allows only
+  // one webhook URL per app, so Local Octo's replies (button taps, STOP,
+  // delivery updates) arrive here. Pass an unchanged copy on — same raw
+  // body and signature header, so Local Octo can verify it with the same
+  // app secret. Runs in the background and never affects this handler.
+  const forwardUrl = process.env.LOCAL_OCTO_WEBHOOK_URL
+  if (forwardUrl) {
+    waitUntil(
+      fetch(forwardUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(signature ? { 'x-hub-signature-256': signature } : {}),
+        },
+        body: rawBody,
+        signal: AbortSignal.timeout(10000),
+      })
+        .then((r) => {
+          if (!r.ok) console.error(`[meta-whatsapp webhook] Local Octo forward returned ${r.status}`)
+        })
+        .catch((err) => console.error('[meta-whatsapp webhook] Local Octo forward failed', err))
+    )
+  }
+
   const payload = JSON.parse(rawBody)
   const results: any[] = []
 
@@ -79,6 +103,13 @@ export async function POST(req: NextRequest) {
       }
 
       for (const msg of value.messages || []) {
+        // A tap on a Local Octo template button (payload "lo|...") belongs
+        // to Local Octo, which gets it through the forward above. Don't
+        // turn it into a Candi lead or send it Candi's welcome.
+        if (String(msg.button?.payload || '').startsWith('lo|')) {
+          results.push({ wamid: msg.id, skipped: true, reason: 'Local Octo button tap' })
+          continue
+        }
         results.push(await handleInboundMessage(client.id, msg))
       }
 
