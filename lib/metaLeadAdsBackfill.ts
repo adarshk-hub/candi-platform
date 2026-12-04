@@ -6,6 +6,7 @@ import { isLocalOcto } from './localOcto'
 import { centralQuery } from './db'
 import { findOrCreateLead, findOrCreateCampaign } from './leadIntake'
 import { startWelcomeOrAsk } from './welcomeMessage'
+import { notifyNewLead } from './counsellorAlerts'
 
 // Backfilled leads submitted within this window get the automatic WhatsApp
 // welcome (and Local Octo's Lead SMS), the same as a live webhook lead —
@@ -219,6 +220,18 @@ export async function backfillMetaLeadsForClient(clientId: string, metaPageId: s
         await startWelcomeOrAsk(clientId, result.lead.id).catch((err) =>
           console.error(`[meta-backfill] welcome handling threw for lead ${result.lead.id}`, err)
         )
+        // Local Octo: ad leads mostly arrive through this backfill (not the
+        // live webhook), and leadIntake skips the counsellor alert for any
+        // lead given a createdAt — so a recent one alerts here instead.
+        if (isLocalOcto(clientId)) {
+          await notifyNewLead({
+            clientId,
+            assignedCounsellorId: result.lead.assigned_counsellor_id || null,
+            leadName: result.lead.full_name,
+            phone: result.lead.whatsapp_number,
+            source: result.lead.source,
+          }).catch((err) => console.error(`[meta-backfill] counsellor alert failed for lead ${result.lead.id}`, err))
+        }
       }
     }
     if (result.created) created++
