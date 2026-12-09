@@ -38,7 +38,10 @@ function Section({
   return (
     <div className="border-b border-border py-3 last:border-b-0">
       <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted">{title}</p>
-      <div className="max-h-48 overflow-y-auto px-1">
+      {/* No inner scroll box: a 192px box showed only the first ~6 stages
+          and hid the rest behind a tiny scrollbar. The whole panel scrolls
+          instead (see the panel's max-h below). */}
+      <div className="px-1">
         {options.map((opt) => (
           <label
             key={opt.value}
@@ -106,7 +109,7 @@ export default function LeadListFilters({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-20 mt-2 w-72 rounded-md border border-border bg-card shadow-lg">
+        <div className="absolute right-0 top-full z-20 mt-2 max-h-[75vh] w-72 overflow-y-auto rounded-md border border-border bg-card shadow-lg">
           <Section
             title="Stage"
             options={options.stages.map((s) => ({ value: s.key, label: s.label }))}
